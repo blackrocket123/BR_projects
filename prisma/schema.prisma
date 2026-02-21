@@ -1,0 +1,188 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CarCategory {
+  MICRO
+  COMPACT
+  SEDAN
+  SUV
+  LUXURY
+  VAN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum PointTransactionType {
+  EARNED
+  SPENT
+  PURCHASED
+  REFUNDED
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String?
+  avatar      String?
+  phone       String?
+  dniVerified Boolean  @default(false)
+  points      Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Auth fields
+  password    String?
+  emailVerified DateTime?
+  image       String?
+
+  // Relations
+  accounts    Account[]
+  sessions    Session[]
+  cars        Car[]
+  bookingsAsRequester Booking[] @relation("BookingRequester")
+  pointTransactions   PointTransaction[]
+  reviewsGiven        Review[]  @relation("ReviewGiver")
+  reviewsReceived     Review[]  @relation("ReviewReceiver")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Car {
+  id           String      @id @default(cuid())
+  userId       String
+  brand        String
+  model        String
+  year         Int
+  category     CarCategory
+  seats        Int
+  transmission String      // MANUAL, AUTOMATIC
+  fuel         String      // GASOLINE, DIESEL, ELECTRIC, HYBRID
+  description  String?     @db.Text
+  photos       String[]
+  city         String
+  address      String?
+  latitude     Float
+  longitude    Float
+  isAvailable  Boolean     @default(true)
+  pointsPerDay Int
+  features     String[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // Relations
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  availability Availability[]
+  bookings     Booking[]
+  reviews      Review[]
+}
+
+model Availability {
+  id        String   @id @default(cuid())
+  carId     String
+  startDate DateTime
+  endDate   DateTime
+  isBlocked Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  requesterId String
+  carId       String
+  startDate   DateTime
+  endDate     DateTime
+  totalDays   Int
+  pointsUsed  Int
+  status      BookingStatus @default(PENDING)
+  message     String?       @db.Text
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relations
+  requester        User              @relation("BookingRequester", fields: [requesterId], references: [id])
+  car              Car               @relation(fields: [carId], references: [id])
+  pointTransactions PointTransaction[]
+  reviews          Review[]
+}
+
+model PointTransaction {
+  id               String               @id @default(cuid())
+  userId           String
+  amount           Int
+  type             PointTransactionType
+  bookingId        String?
+  stripePaymentId  String?
+  description      String
+  createdAt        DateTime             @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  bookingId  String
+  reviewerId String
+  reviewedId String
+  carId      String
+  rating     Int
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  booking  Booking @relation(fields: [bookingId], references: [id])
+  reviewer User    @relation("ReviewGiver", fields: [reviewerId], references: [id])
+  reviewed User    @relation("ReviewReceiver", fields: [reviewedId], references: [id])
+  car      Car     @relation(fields: [carId], references: [id])
+
+  @@unique([bookingId, reviewerId])
+}
